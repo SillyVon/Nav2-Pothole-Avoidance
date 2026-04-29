@@ -1,0 +1,58 @@
+# pothole_layer_params.yaml
+# Configuration for PotholeLayer costmap plugin
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      # Add pothole layer to plugins list
+      plugins: ["voxel_layer","pothole_layer", "inflation_layer" ]
+      
+      # Pothole layer configuration
+      pothole_layer:
+        plugin: "pothole_costmap_layer::PotholeLayer"
+        enabled: true
+        
+        # Topic and frame settings
+        topic: "/pothole_tracker/objects"
+        pothole_frame: "zed_left_camera_frame"
+        
+        # Confidence filtering (EWMA)
+        alpha: 0.30                    # Smoothing factor for confidence updates
+        
+        # Time-to-live (TTL) settings
+        ttl_min: 1.0                   # Min TTL in seconds (low confidence potholes)
+        ttl_max: 8.0                   # Max TTL in seconds (high confidence potholes)
+        tau: 1.5                       # Fade-out time constant (seconds)
+        
+        # Distance-based risk scoring
+        use_distance_factor: true      # Enable distance-aware cost
+        d0: 1.5                        # Distance (m) where factor = 1.0 (full risk)
+        d1: 5.0                        # Distance (m) where factor = 0.0 (no risk)
+        w_conf: 0.7                    # Weight for confidence in risk score
+        w_dist: 0.3                    # Weight for distance in risk score
+        
+        # Obstacle radius (meters)
+        r_min: 0.05                    # Minimum radius (low risk potholes)
+        r_max: 0.15                    # Maximum radius (high risk potholes)
+        
+        # Cost values (0-252, where 253=inscribed, 254=lethal)
+        cost_min: 254                  # Minimum cost (low risk)
+        cost_max: 254                  # Maximum cost (high risk)
+        clamp_cost_below_inscribed: true  # Keep costs < 253 for soft avoidance
+        
+        # Gaussian blob shape
+        sigma_factor: 0.20            # Controls how "sharp" the Gaussian is
+                                       # (sigma = sigma_factor * radius)
+
+# Optional: Global costmap configuration IF NEEDED !!!!!
+# global_costmap:
+#   global_costmap:
+#     ros__parameters:
+#       plugins: ["static_layer", "obstacle_layer", "inflation_layer", "pothole_layer"]
+#       
+#       pothole_layer:
+#         plugin: "pothole_costmap_layer::PotholeLayer"
+#         enabled: true
+#         topic: "/pothole_tracker/objects"
+#         pothole_frame: "zed_left_camera_frame"
+#         # ... (same params as above)

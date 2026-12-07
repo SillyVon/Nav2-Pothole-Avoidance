@@ -1,9 +1,0 @@
-<root main_tree_to_execute="NavigateWithRecovery">
-  <BehaviorTree ID="NavigateWithRecovery">
-    <Sequence name="Navigate">
-      <ComputePathToPose name="ComputePath"/>
-      <FollowPath name="FollowPath"/>
-      <Spin name="SpinRecovery"/>
-    </Sequence>
-  </BehaviorTree>
-</root>

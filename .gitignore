@@ -1,0 +1,25 @@
+# colcon build output
+build/
+install/
+log/
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+
+# ROS bags and recordings
+*.db3
+*.mcap
+rosbag2_*/
+bag_files/
+
+# Model weights and large data
+*.pt
+*.onnx
+
+# Editors and OS files
+.vscode/
+.idea/
+.DS_Store
+*.swp

@@ -1,9 +1,0 @@
-<library path="pothole_costmap_layer">
-  <class type="pothole_costmap_layer::PotholeLayer" base_class_type="nav2_costmap_2d::Layer">
-    <description>
-      A costmap layer that creates Gaussian obstacles around detected potholes.
-      Subscribes to pothole detections and paints them on the costmap with 
-      time-decay, confidence-based sizing, and distance-aware risk scoring.
-    </description>
-  </class>
-</library>

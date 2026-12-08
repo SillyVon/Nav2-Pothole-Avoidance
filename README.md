@@ -8,6 +8,8 @@ Master's thesis project, Robotics Engineering, University of Genoa.
 ![Pothole in the local costmap](docs/images/costmap-rviz.png)
 -->
 
+![Pothole in the local costmap](docs/images/rviz.png)
+
 ## Why
 
 A 2D LiDAR cannot see a pothole: it is a depression, not an obstacle, so the scan looks like flat ground. A stereo camera gives the depth needed to locate the pothole in 3D, and the navigation stack can then treat it like any other obstacle.

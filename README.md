@@ -28,7 +28,7 @@ flowchart LR
 
 1. **Detect.** A YOLOv8n segmentation model finds potholes in the left camera image and publishes 2D boxes with a confidence score.
 2. **Localize and track.** The tracker feeds the boxes to the ZED SDK's custom object API, which returns a 3D position for each pothole. Positions are smoothed with an exponential moving average, and tracks that are not refreshed expire.
-3. **Mark.** `PotholeLayer`, a Nav2 costmap plugin, paints a Gaussian cost footprint around each pothole in the local costmap. The cost fades with the track's age and grows with confidence and proximity.
+3. **Mark.** `PotholeLayer`, a Nav2 costmap plugin, paints a Gaussian cost footprint around each pothole in the local costmap. The cost fades with the track's age and grows as the robot gets closer.
 4. **Plan.** Nav2 plans and drives around the marked area.
 
 More detail, with the node graph, the TF tree and the layer internals, is in [`docs/architecture.md`](docs/architecture.md).
@@ -91,7 +91,17 @@ colcon build
 source install/setup.bash
 ```
 
-**3. Run the perception nodes**
+**3. Build a map of your environment (once)**
+
+The repo includes `room_map`, the author's test room, only as an example. For your own environment, build a map with SLAM Toolbox, drive the robot around, and save it:
+
+```bash
+ros2 launch nav2_config_pkg slam_server.launch.py
+# drive the robot around the area, then save the map:
+ros2 run nav2_map_server map_saver_cli -f ~/my_map
+```
+
+**4. Run the perception nodes**
 
 ```bash
 # terminal 1: tracker (opens the ZED camera, publishes the image)
@@ -104,9 +114,9 @@ ros2 run pothole_detector detection_model_node
 ros2 topic echo /pothole_tracker/objects
 ```
 
-**4. Run navigation**
+**5. Start navigation**
 
-See the [`nav2_config_pkg` README](ros2_ws/src/nav2_config_pkg/README.md) for the localization and navigation launch files.
+Localize the robot in your map and start Nav2 with the launch files of `nav2_config_pkg`, for example `ros2 launch nav2_config_pkg map_server.launch.py map:=$HOME/my_map.yaml` (see its [README](ros2_ws/src/nav2_config_pkg/README.md) for the full list). The costmaps then handle the avoidance, with the pothole layer on top of the map. The layer needs no launch file of its own: the local costmap loads it when the controller server starts, as long as `pothole_costmap_layer` is built and sourced in that terminal.
 
 ## Testing
 

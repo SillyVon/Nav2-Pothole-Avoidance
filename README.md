@@ -4,11 +4,7 @@ Real-time pothole detection and avoidance for a mobile robot, built on **ROS 2 N
 
 Master's thesis project, Robotics Engineering, University of Genoa.
 
-<!-- Add a demo GIF or an RViz screenshot here, for example:
-![Pothole in the local costmap](docs/images/costmap-rviz.png)
--->
-
-![Pothole in the local costmap](docs/images/rviz.png)
+![Pothole in the local costmap](docs/images/rviz.jpg)
 
 ## Why
 
@@ -136,14 +132,6 @@ ros2 topic pub /pothole_tracker/objects std_msgs/msg/Float32MultiArray \
   "{data: [1.0, 0.0, 0.9, 1.5, 0.0, 0.0, 0.0, 0.0, 0.0]}" --rate 1
 ```
 
-## Results
-
-<!-- Fill this section with your own measurements, for example:
-- Position error against tape-measured ground truth at several distances (mean error, RMSE, bias), with a plot
-- Path clearance around the pothole with and without avoidance, for the local and the global plan
-- Detection range where the error stays acceptable
--->
-
 ## Limitations
 
 - The detection model runs at 1 Hz, so a fast-moving robot can reach a pothole before it is marked.
@@ -154,7 +142,3 @@ ros2 topic pub /pothole_tracker/objects std_msgs/msg/Float32MultiArray \
 ## Author
 
 Yazan Kayali, Master's thesis in Robotics Engineering, University of Genoa.
-
-## License
-
-<!-- Add a LICENSE file (for example Apache-2.0, as used by Nav2) and name it here. -->

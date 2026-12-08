@@ -1,78 +1,127 @@
-# pothole_detection_ros2_pkg
+# pothole_costmap_layer
 
-The **pothole tracker**: a ROS 2 node that opens the ZED Mini camera, feeds the 2D detections from the YOLO node into the ZED SDK, and publishes the 3D position of each pothole in real time.
+A custom **Nav2 costmap layer** (C++ plugin) that marks potholes in the costmap. It subscribes to the pothole tracks published by the tracker and paints a Gaussian cost footprint around each one, so the Nav2 planners route around them.
+
+This is the main software contribution of the thesis.
 
 ## What it does
 
-Every 20 Hz cycle, the node:
+For each tracked pothole, the layer:
 
-1. Grabs a frame from the ZED Mini and publishes the left image, which the detection node subscribes to
-2. Takes the latest 2D boxes from the detection node and matches them to the previous boxes by IoU, so each pothole keeps a stable ID
-3. Ingests the boxes into the ZED SDK's custom object API (`ingest_custom_box_objects`)
-4. Retrieves the tracked objects from the SDK (`retrieve_objects`), which gives a 3D position for each one
-5. Smooths the position of each track with an exponential moving average (alpha 0.30), and keeps the latest confidence of the track, rescaled from the ZED range of 0 to 100 to the range 0 to 1
-6. Holds the last known position of a track for 1 second if it is briefly lost, then drops it
-7. Publishes the tracks, RViz markers and a point cloud
+1. Keeps a track per ID and smooths its confidence with an exponential moving average
+2. Transforms the position from the incoming frame to the costmap's global frame with TF
+3. Fades the track out over time once it stops being updated
+4. Computes a **radius** from the confidence and a **peak cost** from a risk score that combines confidence and distance to the robot
+5. Paints a Gaussian blob of that radius and peak cost, keeping the higher value where it overlaps existing cost
 
-If the SDK returns no valid position for an object, the node falls back to sampling the depth map at the bottom centre of the box.
+The peak cost is capped at **252**, just below the lethal value (254). This is a design choice: a pothole is marked as a high-cost region with a smooth gradient, so the planners avoid it when they can, but it is not treated as a wall. The blob radius is the safety margin.
 
-### Why not the ZED ROS wrapper?
+Nav2's inflation layer only inflates around lethal cells, so with the cap at 252 it does not add an extra clearance zone around potholes. If you want that extra protection, raise the cap to 254 (see [Changing the cost cap](#changing-the-cost-cap)).
 
-Grabbing, ingesting and retrieving objects have to run in that order inside one process for the SDK's internal tracking to stay consistent. Splitting them across ROS nodes would break the tracking state, so the node uses the `pyzed` SDK directly.
+## Input
 
-## Interfaces
+| Topic | Type | Content |
+|---|---|---|
+| `/pothole_tracker/objects` (configurable) | `std_msgs/Float32MultiArray` | 9 floats per pothole: `[id, 0, confidence, x, y, z, 0, 0, 0]` |
 
-| Direction | Topic | Type | Content |
-|---|---|---|---|
-| Subscribes | `/pothole_detection/detections` | `Float32MultiArray` | 5 floats per box: `xmin, ymin, xmax, ymax, confidence` |
-| Publishes | `/pothole_tracker/objects` | `Float32MultiArray` | 9 floats per pothole: `[id, 0, confidence, x, y, z, 0, 0, 0]`, with the confidence in the range 0 to 1 |
-| Publishes | `/pothole_tracker/markers` | `MarkerArray` | One sphere per pothole, for RViz |
-| Publishes | `/pothole_tracker/pointcloud` | `PointCloud2` | One point per pothole, for RViz |
-| Publishes | `/zed/custom/image_rect_color` | `Image` | Left camera image (`rgb8`) |
+The `z` value is ignored: every pothole is treated as a ground-level 2D obstacle. Confidence is clamped to the range 0 to 1.
 
-Positions are in the `zed_left_camera_frame` frame, in metres. The costmap layer converts them to the costmap frame with TF.
+The confidence comes from the tracker: the ZED object confidence, rescaled to the range 0 to 1.
 
+## How the cost is computed
 
-## ZED configuration
+```
+age       = time since the track was last updated
+ttl       = ttl_min + confidence * (ttl_max - ttl_min)
+fade      = 1                               if age <= ttl
+            exp(-(age - ttl) / tau)         if age > ttl
+c_eff     = confidence * fade               (the track is removed after ttl + 3 * tau)
 
-| Setting | Value |
-|---|---|
-| Resolution | HD1080 |
-| Depth mode | PERFORMANCE |
-| Units | Metres |
-| Coordinate system | Right-handed, Z up, X forward |
-| Reference frame for measures | Camera |
-| Positional tracking | Enabled, with IMU fusion |
-| Object detection | `CUSTOM_BOX_OBJECTS`, with tracking |
+f_dist    = clamp((d1 - d) / (d1 - d0), 0, 1)     d = distance from the robot
+risk      = w_conf * c_eff + w_dist * f_dist
 
-## Requirements
+radius    = r_min + c_eff * (r_max - r_min)
+sigma     = sigma_factor * radius
+peak cost = cost_min + risk * (cost_max - cost_min)      (capped at 252)
 
-- ROS 2 Foxy
-- ZED SDK and its Python API (`pyzed`)
-- `cv_bridge`, NumPy
+cost(cell) = peak cost * exp(-d_cell^2 / (2 * sigma^2))   for d_cell <= radius
+```
 
-## Build and run
+## Parameters
+
+Set them under the layer name in the costmap section of the Nav2 parameter file. The defaults below are the ones in the source code.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `topic` | `/pothole_tracker/objects` | Topic with the pothole tracks |
+| `pothole_frame` | `zed_left_camera_frame` | Frame of the incoming positions |
+| `alpha` | 0.30 | Smoothing factor of the confidence EMA |
+| `ttl_min`, `ttl_max` | 1.0, 8.0 | Time to live in seconds for a low and for a high confidence track |
+| `tau` | 1.5 | Fade-out time constant in seconds |
+| `use_distance_factor` | true | Raise the cost of potholes close to the robot |
+| `d0`, `d1` | 1.5, 5.0 | Distances in metres where the distance factor is 1 and 0 |
+| `w_conf`, `w_dist` | 0.7, 0.3 | Weights of confidence and distance in the risk score |
+| `r_min`, `r_max` | 0.10, 0.40 | Footprint radius in metres for low and high confidence |
+| `cost_min`, `cost_max` | 50, 180 | Peak cost for low and high risk |
+| `sigma_factor` | 0.30 | Gaussian width as a fraction of the radius |
+| `clamp_cost_below_inscribed` | true | Redundant in the current code: the cost is capped at 252 whatever its value |
+
+The values used for the experiments are in the `local_costmap` section of [`nav2_config_pkg/config/nav2_params.yaml`](../nav2_config_pkg/config/nav2_params.yaml): radius 0.05 to 0.10 m, `cost_min` and `cost_max` both 254 (so the peak cost is the 252 cap), and `sigma_factor` 0.15.
+
+## Changing the cost cap
+
+The 252 limit is written in `updateCosts()` in `src/pothole_layer.cpp`. Two `std::min(252, ...)` calls apply it unconditionally: one limits the peak cost of a pothole, the other limits the cost of each painted cell. (A third, inside `if (clamp_cost_below_inscribed_)`, repeats the first.) To let the layer paint lethal cells, change the two unconditional limits to 254 and set `cost_max: 254` in the parameters, then rebuild.
+
+The effect is that the inflation layer inflates around the potholes, adding a clearance zone of its `inflation_radius`, and the planners treat the pothole centre as an obstacle. Retest the avoidance behaviour after changing it.
+
+## Use it in Nav2
+
+Add the layer to the plugin list of the local costmap, **before** the inflation layer:
+
+```yaml
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      plugins: ["stvl_layer", "pothole_layer", "inflation_layer"]
+
+      pothole_layer:
+        plugin: "pothole_costmap_layer::PotholeLayer"
+        enabled: true
+        topic: "/pothole_tracker/objects"
+        pothole_frame: "zed_left_camera_frame"
+```
+
+## Build
+
+The package needs the Nav2 libraries (`nav2_costmap_2d`), `pluginlib` and the TF packages. Source your Nav2 install first, then:
 
 ```bash
 cd ros2_ws
-colcon build --packages-select pothole_detection_ros2_pkg
+colcon build --packages-select pothole_costmap_layer
 source install/setup.bash
-
-ros2 run pothole_detection_ros2_pkg tracking_node
 ```
 
-The detection node (see [`pothole_detector`](../../../detection_ws/src/pothole_detector/README.md)) must be running to produce detections.
+The plugin was written for ROS 2 Foxy.
+
+## Test it without a camera
+
+Publish a fake pothole and look at the local costmap in RViz:
+
+```bash
+ros2 topic pub /pothole_tracker/objects std_msgs/msg/Float32MultiArray \
+  "{data: [1.0, 0.0, 0.9, 1.5, 0.0, 0.0, 0.0, 0.0, 0.0]}" --rate 1
+```
+
+The position is relative to `pothole_frame`, so make sure TF connects that frame to the costmap frame.
 
 ## Files
 
 ```
-pothole_detection_ros2_pkg/
-├── pothole_detection_ros2_pkg/
-│   ├── pothole_tracker_zed.py   # the tracker node (entry point: tracking_node)
-│   └── tf.py                    # static TF publisher for testing without the robot
-├── package.xml
-├── setup.py
-└── CMakeLists.txt
+pothole_costmap_layer/
+├── include/pothole_costmap_layer/pothole_layer.hpp
+├── src/pothole_layer.cpp
+├── plugins.xml                       # pluginlib registration
+├── config/pothole_layer_params.yaml  # example parameters
+├── CMakeLists.txt
+└── package.xml
 ```
-
-`tf.py` publishes a fixed transform from `map` to `zed_left_camera_frame` (camera upright, 0.5 m above the ground). It is used to test the pipeline with the camera alone, without the robot's TF tree.

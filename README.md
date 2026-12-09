@@ -29,7 +29,7 @@ flowchart LR
 3. **Mark.** `PotholeLayer`, a Nav2 costmap plugin, paints a Gaussian cost footprint around each pothole in the local costmap. The cost fades with the track's age and grows as the robot gets closer.
 4. **Plan.** Nav2 plans and drives around the marked area.
 
-More detail, with the node graph, the TF tree and the layer internals, is in [`docs/architecture.md`](docs/architecture.md).
+More detail, with the node graph, the TF tree and the layer internals, is in [`docs/Architecture.md`](docs/Architecture.md).
 
 ## What is in this repo
 
